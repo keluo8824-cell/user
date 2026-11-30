@@ -895,6 +895,46 @@ html,body{background:radial-gradient(ellipse at 50% -15%,#261044 0%,#100d20 42%,
 }
 @media(min-width:601px){.home-shortcuts{max-width:100%;padding:14px 18px}.home-shortcut{font-size:14px}.home-shortcut .shortcut-icon{width:54px;height:54px;font-size:25px}}
 
+
+/* 直播：竖屏沉浸式上下滑动 */
+.live-view{
+  position:fixed!important;inset:0!important;bottom:0!important;z-index:99997!important;
+  overflow-y:auto!important;overflow-x:hidden!important;scroll-snap-type:y mandatory!important;
+  overscroll-behavior-y:contain!important;-webkit-overflow-scrolling:touch!important;
+  background:#000!important;touch-action:pan-y!important;border-radius:0!important;
+}
+.live-item{
+  width:100%!important;height:100dvh!important;min-height:100dvh!important;
+  position:relative!important;display:block!important;padding:0!important;margin:0!important;
+  scroll-snap-align:start!important;scroll-snap-stop:always!important;overflow:hidden!important;
+  background:#000!important;
+}
+.live-item video{
+  display:block!important;width:100%!important;height:100%!important;min-height:100%!important;
+  aspect-ratio:auto!important;object-fit:contain!important;background:#000!important;
+}
+.live-info{
+  position:absolute!important;left:16px!important;right:76px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;
+  z-index:3!important;color:#fff!important;font-size:14px!important;line-height:1.6!important;
+  text-shadow:0 2px 8px #000!important;pointer-events:none!important;
+}
+.live-info b{display:block;font-size:17px;margin-bottom:5px}
+.live-actions{position:absolute!important;right:13px!important;bottom:calc(96px + env(safe-area-inset-bottom))!important;z-index:4!important}
+.live-actions button,.live-close{
+  border:1px solid rgba(255,255,255,.2)!important;background:rgba(25,25,30,.58)!important;
+  color:#fff!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;
+}
+.live-actions button{width:48px!important;height:48px!important;border-radius:50%!important;font-size:12px!important}
+.live-close{position:fixed!important;top:calc(12px + env(safe-area-inset-top))!important;left:14px!important;
+  z-index:100000!important;width:42px!important;height:42px!important;border-radius:50%!important;font-size:26px!important}
+.live-hint{position:fixed!important;top:calc(20px + env(safe-area-inset-top))!important;left:50%!important;
+  transform:translateX(-50%)!important;z-index:99999!important;color:#fff!important;
+  padding:5px 12px!important;border-radius:20px!important;background:rgba(0,0,0,.28)!important;
+  pointer-events:none!important}
+@media(max-width:600px){
+  .live-view{height:100dvh!important}
+  .live-item{height:100dvh!important;min-height:100dvh!important}
+}
 </style>
 </head>
 
@@ -922,10 +962,9 @@ html,body{background:radial-gradient(ellipse at 50% -15%,#261044 0%,#100d20 42%,
 
 <nav class="bottom-nav" id="bottomNav">
     <button data-nav="home" class="active"><span class="nav-icon">⌂</span><span>首页</span></button>
-    <button data-nav="short"><span class="nav-icon">▷</span><span>短视频</span></button>
+    <button data-nav="live"><span class="nav-icon">◉</span><span>直播</span></button>
     <button data-nav="earn"><span class="nav-icon">◇</span><span>赚钱</span></button>
     <button data-nav="member"><span class="nav-icon">♙</span><span>我的</span></button>
-    <button data-nav="live" class="optional-nav hidden"><span class="nav-icon">◉</span><span>直播</span></button>
 </nav>
 
 <div class="overlay hidden" id="sourceModal">
