@@ -122,12 +122,37 @@ function injectMobileOptimize(){
   document.head.appendChild(st);
 }
 
+function currentRouteSnapshot(){
+  const h=history.state;
+  if(h&&h.videoApp&&h.view!=='play')return Object.assign({},h);
+  if(state.view==='category'||state.view==='search'){
+    return {videoApp:true,view:state.view,typeId:Number(state.typeId)||0,page:Number(state.page)||1,keyword:state.keyword||''};
+  }
+  if(state.view==='live')return {videoApp:true,view:'live'};
+  if(state.view==='short')return {videoApp:true,view:'short'};
+  if(state.view==='profile')return {videoApp:true,view:'profile'};
+  if(state.view==='earn')return {videoApp:true,view:'earn'};
+  return {videoApp:true,view:'home'};
+}
 function pushRoute(view,data={}){
   if(handlingPopState)return;
-  history.pushState(Object.assign({videoApp:true,view:view},data),'');
+  const next=Object.assign({videoApp:true,view:view},data);
+  // 播放页记录进入播放前的真实页面，返回时优先恢复该页面（分类/搜索/首页等）。
+  if(view==='play')next.returnTo=currentRouteSnapshot();
+  history.pushState(next,'');
 }
 function replaceRoute(view,data={}){
   history.replaceState(Object.assign({videoApp:true,view:view},data),'');
+}
+function renderRouteSnapshot(r){
+  if(!r||!r.videoApp){renderHome();return;}
+  leavePlayback();closeLive();stopHomeSlides();
+  if(r.view==='category'||r.view==='search')renderList(Number(r.typeId)||0,Number(r.page)||1,r.keyword||'');
+  else if(r.view==='live')openLive();
+  else if(r.view==='short')openShortFeed();
+  else if(r.view==='profile')renderProfilePage();
+  else if(r.view==='earn')openEarnIntro();
+  else renderHome();
 }
 
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -1070,10 +1095,31 @@ function bindRichContent(detail,groups,ep){
   });
 }
 async function openPlay(id,episode=0){
-  destroyPlayer();const requestGeneration=++pageGeneration;state.view='play';setNav('home');app.innerHTML='<div class="player-page"><button class="back" id="backHome">‹ 返回</button><div class="loading">正在读取影片…</div></div>';document.getElementById('backHome').onclick=historyBack;
+  destroyPlayer();const requestGeneration=++pageGeneration;state.view='play';setNav('home');app.innerHTML='<div class="player-page"><button class="back" id="backHome">‹ 返回上页</button><div class="loading">正在读取影片…</div></div>';document.getElementById('backHome').onclick=historyBack;
   try{const j=await vod({ac:'detail',ids:id});if(requestGeneration!==pageGeneration||state.view!=='play')return;const d=listOf(j)[0]||(j.data&&j.data[0]);if(!d)throw new Error('没有找到影片详情');state.detail=d;state.episode=episode;state.playGroupIndex=0;renderPlayer(d,episode)}catch(e){if(requestGeneration!==pageGeneration)return;app.innerHTML='<div class="empty">'+esc(e.message||'影片加载失败')+'<br><button class="primary" id="backHome">返回首页</button></div>';document.getElementById('backHome').onclick=()=>{pushRoute('home');renderHome()}}
 }
-function historyBack(){leavePlayback();app.innerHTML='';pushRoute('home');renderHome()}
+function historyBack(){
+  const current=history.state&&history.state.videoApp?history.state:null;
+  const target=current&&current.view==='play'&&current.returnTo?current.returnTo:null;
+  // 浏览器上一条记录确实是目标页面时，使用原生返回；否则直接恢复记录的分类/搜索页面。
+  if(target){
+    const previous=history.length>1?history.state:null;
+    history.replaceState(Object.assign({},current,{returnTo:target}),'');
+    history.back();
+    // 某些内嵌浏览器会丢失自定义 state，短暂兜底，避免错误落回首页。
+    setTimeout(()=>{
+      const s=history.state;
+      if(!s||!s.videoApp||s.view==='play'){
+        replaceRoute(target.view,target);
+        renderRouteSnapshot(target);
+      }
+    },350);
+    return;
+  }
+  if(history.length>1&&current&&current.view==='play'){history.back();return;}
+  const fallback={videoApp:true,view:'home'};
+  replaceRoute('home');renderRouteSnapshot(fallback);
+}
 function sharePage(){
   const url=location.href;
   const title=(state.detail&&pick(state.detail,['vod_name','name','title'],'精彩影片'))||'精彩影片';
@@ -1113,7 +1159,7 @@ function renderPlayer(d,ep){
   const poster=image(d)||'';
   const intro=String(pick(d,['vod_content','vod_blurb','content'],'暂无简介')).replace(/<[^>]*>/g,'');
   app.innerHTML='<div class="player-page neon-player">'+
-    '<div class="player-head"><button class="back" id="backHome">⌂ <span>返回首页</span></button><h1 class="video-title">'+esc(name)+'</h1><div class="player-head-actions"><button id="favBtn" aria-label="收藏">☆</button><button id="shareBtn" aria-label="分享">↗</button></div></div>'+
+    '<div class="player-head"><button class="back" id="backHome">‹ <span>返回上页</span></button><h1 class="video-title">'+esc(name)+'</h1><div class="player-head-actions"><button id="favBtn" aria-label="收藏">☆</button><button id="shareBtn" aria-label="分享">↗</button></div></div>'+
     (isReading?'':'<div class="video-wrap"><video id="video" controls playsinline webkit-playsinline x5-video-player-type="h5" preload="auto" poster="'+esc(poster)+'"></video><div class="trial-tip hidden" id="trialTip"></div></div>')+
     (isReading?'':'<div class="player-tools"><button id="rewindBtn">↶ 后退10秒</button><button id="forwardBtn">↷ 快进10秒</button><button class="custom-cast" id="castBtn">▣ 投屏</button><button class="custom-fullscreen" id="fullScreenBtn">⛶ 全屏</button></div>')+
     '<section class="play-source-card"><div class="source-heading">'+(isReading?'📖 阅读章节':'▶ 手动选择播放线路 / 选集')+'</div><div class="episodes">'+groups.map((g,i)=>'<button class="episode '+(i===groupIndex?'active':'')+'" data-play-group="'+i+'">'+esc(g.name)+'</button>').join('')+'</div><div class="episodes">'+eps.map((x,i)=>'<button class="episode '+(i===ep?'active':'')+'" '+(isReading?'data-chapter="'+esc(x.url)+'"':'data-episode="'+i+'"')+'>'+esc(x.name)+'</button>').join('')+'</div></section>'+(isReading?'<section class="player-info rich-reader"><h2>正文 / 图文详情</h2><div id="resourceContent"></div></section>':'')+
@@ -1450,34 +1496,89 @@ async function showVipPayBox(){
 }
 
 function setNav(name){document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===name))}
-function openLive(){
-  leavePlayback();const list=state.boot&&state.boot.live||[];if(!list.length){toast('后台暂无直播内容');return}destroyPlayer();setNav('live');
-  const box=document.createElement('div');box.className='live-view';box.id='liveView';box.innerHTML='<button class="live-close" id="liveClose">×</button><div class="live-hint">上下滑动切换</div>'+list.map((x,i)=>'<section class="live-item" data-live="'+i+'"><video playsinline webkit-playsinline x5-video-player-type="h5" x5-video-player-fullscreen="false" x5-playsinline loop preload="none" poster="'+esc(normalizeUrl(x.cover||''))+'" data-src="'+esc(normalizeUrl(x.playUrl||x.play_url||''))+'"></video><div class="live-info"><b>'+esc(x.title||'直播')+'</b><div>'+esc(x.tag||'')+'</div></div><div class="live-actions"><button data-sound>声音</button><button data-live-play>暂停</button></div></section>').join('');document.body.appendChild(box);document.getElementById('liveClose').onclick=closeLive;
-  const observer=new IntersectionObserver(entries=>entries.forEach(e=>{const v=e.target.querySelector('video');if(e.isIntersecting&&e.intersectionRatio>.65){loadLive(v);v.play().catch(()=>{});}else v.pause()}),{root:box,threshold:[.65]});box.querySelectorAll('.live-item').forEach(x=>observer.observe(x));box._observer=observer;
-  box.querySelectorAll('[data-sound]').forEach(b=>b.onclick=()=>{const v=b.closest('.live-item').querySelector('video');v.muted=!v.muted;b.textContent=v.muted?'声音':'静音';v.play().catch(()=>{})});box.querySelectorAll('[data-live-play]').forEach(b=>b.onclick=()=>{const v=b.closest('.live-item').querySelector('video');if(v.paused){v.play().catch(()=>{});b.textContent='暂停'}else{v.pause();b.textContent='播放'}});
-  let sy=0;
-  box.addEventListener('touchstart',e=>{sy=e.touches[0].clientY},{passive:true});
-  box.addEventListener('touchend',e=>{const dy=e.changedTouches[0].clientY-sy;if(Math.abs(dy)>80){const step=dy<0?1:-1;const items=[...box.querySelectorAll('.live-item')];const now=items.findIndex(x=>x.querySelector('video')===document.activeElement);let idx=now>=0?now:items.findIndex(x=>x.getBoundingClientRect().top>=0);const target=Math.max(0,Math.min(items.length-1,idx+step));items[target].scrollIntoView({behavior:'smooth'});}}, {passive:true});
-  const first=box.querySelector('video');first.muted=true;loadLive(first);
+function getLiveChannels(){
+  const boot=state.boot||{};
+  const raw=Array.isArray(boot.live)?boot.live:
+    (Array.isArray(boot.live_channels)?boot.live_channels:
+    (boot.settings&&Array.isArray(boot.settings.live_channels)?boot.settings.live_channels:[]));
+  return raw.map((x,i)=>{
+    const url=pick(x,['playUrl','play_url','stream_url','url','m3u8','src','address'],'');
+    return {
+      title:String(pick(x,['title','name','channel_name'],'直播频道'+(i+1))),
+      tag:String(pick(x,['tag','description','remark','group'],'正在直播')),
+      cover:normalizeUrl(pick(x,['cover','poster','logo','pic'],'')),
+      playUrl:normalizeUrl(url),
+      enabled:!(x&&(['0',0,false,'false'].includes(x.enabled)||['0',0,false,'false'].includes(x.status)))
+    };
+  }).filter(x=>x.enabled&&/^https?:\/\//i.test(x.playUrl));
 }
-function loadLive(v){if(v.src||v._hls||!v.dataset.src)return;const u=v.dataset.src;if(window.Hls&&Hls.isSupported()&&/\.m3u8(?:$|\?)/i.test(u)){v._hls=new Hls({enableWorker:true,maxBufferLength:15});v._hls.loadSource(u);v._hls.attachMedia(v)}else{v.src=u;v.load()}}
-function closeLive(){const box=document.getElementById('liveView');if(!box)return;box._observer&&box._observer.disconnect();box.querySelectorAll('video').forEach(v=>{v.pause();if(v._hls){v._hls.destroy();v._hls=null}v.removeAttribute('src')});box.remove();setNav('home')}
-
+function openLive(){
+  leavePlayback();closeLive();state.view='live';
+  const list=getLiveChannels();setNav('live');
+  if(!list.length){
+    app.innerHTML='<div class="empty">后台暂无可用直播线路<br><small>请在后台添加直播频道，并填写 HLS（m3u8）或 MP4 播放地址后启用</small></div>';
+    return;
+  }
+  destroyPlayer();
+  const box=document.createElement('div');box.className='live-view';box.id='liveView';
+  box.innerHTML='<button class="live-close" id="liveClose" aria-label="返回上页">×</button><div class="live-hint">上下滑动切换直播</div>'+
+    list.map((x,i)=>'<section class="live-item" data-live="'+i+'">'+
+      '<video playsinline webkit-playsinline x5-video-player-type="h5" x5-video-player-fullscreen="false" x5-playsinline preload="none" muted poster="'+esc(x.cover)+'" data-src="'+esc(x.playUrl)+'"></video>'+
+      '<div class="live-info"><b>'+esc(x.title)+'</b><div>'+esc(x.tag)+'</div></div>'+
+      '<div class="live-actions"><button type="button" data-sound>开声音</button><button type="button" data-live-play>暂停</button></div>'+
+    '</section>').join('');
+  document.body.appendChild(box);
+  document.getElementById('liveClose').onclick=historyBack;
+  const observer=new IntersectionObserver(entries=>entries.forEach(e=>{
+    const v=e.target.querySelector('video');
+    if(e.isIntersecting&&e.intersectionRatio>.65){loadLive(v);v.play().catch(()=>{});}
+    else if(v){v.pause();}
+  }),{root:box,threshold:[.25,.65,.9]});
+  box.querySelectorAll('.live-item').forEach(x=>observer.observe(x));box._observer=observer;
+  box.querySelectorAll('[data-sound]').forEach(b=>b.onclick=()=>{
+    const v=b.closest('.live-item').querySelector('video');v.muted=!v.muted;
+    b.textContent=v.muted?'开声音':'静音';v.play().catch(()=>{});
+  });
+  box.querySelectorAll('[data-live-play]').forEach(b=>b.onclick=()=>{
+    const v=b.closest('.live-item').querySelector('video');
+    if(v.paused){v.play().catch(()=>{});b.textContent='暂停';}
+    else{v.pause();b.textContent='播放';}
+  });
+  const first=box.querySelector('video');if(first){first.muted=true;loadLive(first);first.play().catch(()=>{});}
+}
+function loadLive(v){
+  if(!v||v.src||v._hls||!v.dataset.src)return;
+  const u=v.dataset.src;
+  if(/\.m3u8(?:$|[?#])/i.test(u)&&window.Hls&&Hls.isSupported()){
+    v._hls=new Hls({enableWorker:true,maxBufferLength:20,liveSyncDurationCount:3});
+    v._hls.loadSource(u);v._hls.attachMedia(v);
+    v._hls.on(Hls.Events.ERROR,(_,data)=>{if(data&&data.fatal)toast('当前直播线路播放失败，请切换其他频道');});
+  }else{v.src=u;v.load();}
+}
+function closeLive(){
+  const box=document.getElementById('liveView');if(!box)return;
+  if(box._observer)box._observer.disconnect();
+  box.querySelectorAll('video').forEach(v=>{
+    v.pause();if(v._hls){v._hls.destroy();v._hls=null;}
+    v.removeAttribute('src');v.load();
+  });
+  box.remove();
+}
 function applyBottomNavSettings(){
  const cfg=(state.boot&&state.boot.settings)||{};
  const earn=document.querySelector('[data-nav="earn"]'),live=document.querySelector('[data-nav="live"]');
  if(earn)earn.classList.toggle('hidden',String(cfg.promo_enabled||'1')==='0');
- if(live)live.classList.toggle('hidden',String(cfg.live_nav_enabled||'0')!=='1');
+ if(live)live.classList.remove('hidden');
 }
 async function openShortFeed(){
  leavePlayback();closeLive();stopHomeSlides();const current=++pageGeneration;state.view='short';setNav('short');
- app.innerHTML='<div class="loading">正在加载短视频推荐…</div>';
+ app.innerHTML='<div class="loading">正在加载直播线路…</div>';
  try{
    const r=await vod({ac:'list',pg:1,pagesize:15});if(current!==pageGeneration)return;
    const v=await fillImages(listOf(r));if(current!==pageGeneration)return;
    app.innerHTML='<div class="short-feed" aria-label="上下滑动短视频推荐">'+v.map(item=>{const id=esc(pick(item,['vod_id','id'])),name=esc(pick(item,['vod_name','name','title'],'影片'));return '<section class="short-item"><img src="'+esc(normalizeUrl(image(item)))+'" alt="'+name+'"><div class="short-caption"><h2>'+name+'</h2><p>上下滑动查看更多内容</p><button data-play="'+id+'">立即播放</button></div></section>';}).join('')+'</div>';
    bindContent();
- }catch(e){if(current===pageGeneration)app.innerHTML='<div class="empty">短视频推荐加载失败：'+esc(e.message||'网络错误')+'</div>'}
+ }catch(e){if(current===pageGeneration)app.innerHTML='<div class="empty">直播内容加载失败：'+esc(e.message||'网络错误')+'</div>'}
 }
 function injectAccountTheme(){
  if(document.getElementById('accountThemeStyle'))return;
@@ -1664,7 +1765,7 @@ function bindGlobal(){
   document.querySelectorAll('[data-nav]').forEach(x=>x.onclick=()=>{
     if(x.dataset.nav==='home'){closeLive();leavePlayback();app.innerHTML='';pushRoute('home');renderHome()}
     if(x.dataset.nav==='live'){pushRoute('live');openLive()}
-    if(x.dataset.nav==='short'){openShortFeed()}
+    if(x.dataset.nav==='short'){openLive()}
     if(x.dataset.nav==='earn'){openEarnIntro()}
     if(x.dataset.nav==='member'){renderProfilePage()}
     if(x.dataset.nav==='app'){
@@ -1681,11 +1782,7 @@ function bindGlobal(){
     closeLive();
     modal('sourceModal',false);modal('categoryModal',false);modal('memberModal',false);modal('paywallModal',false);
     if(r.view==='play'&&r.id)openPlay(r.id,Number(r.episode)||0);
-    else if(r.view==='category'||r.view==='search')renderList(Number(r.typeId)||0,Number(r.page)||1,r.keyword||'');
-    else if(r.view==='live')openLive();
-    else if(r.view==='profile')renderProfilePage();
-    else if(r.view==='earn')openEarnIntro();
-    else renderHome();
+    else renderRouteSnapshot(r);
     setTimeout(()=>{handlingPopState=false},0);
   });document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('keydown',e=>{if(e.key==='F12'||(e.ctrlKey&&'usijc'.includes(e.key.toLowerCase())))e.preventDefault()});
 }
