@@ -4,7 +4,7 @@
   "site_name": "影视中心",
   "enabled": true,
   "backends": [  
-    "https://ihzbox.com/nmeng/ix/",
+    "https://it.zhnx.vip/mov/backend/",
    "https://it.zhnx.vip/mov/cache/ix/",
    "https://galliacounty.org/wp-includes/ix/",
    "https://a.cxkj888.vip/SDK/ix/",
